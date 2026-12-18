@@ -1,0 +1,6 @@
+# CPython 3.10, Windows amd64. The embedded interpreter never invokes pip.
+wxPython==4.2.1 --hash=sha256:bb7988814e706eb00792589d606d317da5661dcffbb09263cd20da956c46bcbb
+pywin32==306 --hash=sha256:84f4471dbca1887ea3803d8848a1616429ac94a4a8d05f4bc9c5dcfd42ca99c8
+numpy==1.26.4 --hash=sha256:b97fe8060236edf3662adfc2c633f56a08ae30560c56310562cb4f95500022d5
+pillow==11.3.0 --hash=sha256:19d2ff547c75b8e3ff46f4d9ef969a06c30ab2d4263a9e287733aa8b2429ce8f
+six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
