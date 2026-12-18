@@ -74,9 +74,9 @@ if ((Get-FileHash "$installDir\user-project.wxg").Hash -ne (Get-FileHash $smoke.
     throw 'User project was not preserved'
 }
 
-if (($before -join ',') -ne ($after -join ',')) { throw 'Installer changed CLI exit behavior' }
+if (($before -join ',') -ne ($after -join ',')) { throw 'Installer changed launcher exit behavior' }
 if ($before) {
-    $message = "SourceForge reference only. CLI access violations (0xC0000005) before and after install: $($before -join ', ')."
+    $message = "SourceForge reference only. launcher access violations (0xC0000005) before and after install: $($before -join ', ')."
     Write-Host "::warning::$message"
     $message >> $env:GITHUB_STEP_SUMMARY
 }

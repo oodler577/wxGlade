@@ -16,6 +16,6 @@ Run the installer again to update an existing installation. Remove it through Wi
 
 ### SourceForge comparison
 
-The [original Windows ZIP](https://sourceforge.net/projects/wxglade/files/wxglade/1.1.1/) bundles Python 3.12.0. In [Windows tests](https://github.com/oodler577/wxGlade/actions/runs/50259803315/job/155015347360), its console launcher reported an access violation on exit after printing the version and generating files. It remains a CI comparison only. This release uses Python 3.10.11 for both downloads.
+The [original Windows ZIP](https://sourceforge.net/projects/wxglade/files/wxglade/1.1.1/) bundles Python 3.12.0. In [Windows tests](https://github.com/oodler577/wxGlade/actions/runs/50259803315/job/155015347360), its console launcher reported an access violation on exit after printing the version and generating files. The [GUI launcher also returned an access violation on exit](https://github.com/oodler577/wxGlade/actions/runs/50260228799/job/155016780741). The original ZIP remains a CI comparison only. This release uses Python 3.10.11 for both downloads.
 
 Thanks to the wxGlade maintainers and contributors. The original application license and credits are included. [Packaging source and checks](https://github.com/oodler577/wxGlade/tree/windows-installer/.github/windows).

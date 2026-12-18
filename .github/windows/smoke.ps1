@@ -54,10 +54,16 @@ function Test-Editor {
                 if (!$editor.Responding -or !$editor.CloseMainWindow() -or !$editor.WaitForExit(15000)) {
                     throw 'wxGlade did not respond to a normal close request'
                 }
-                if ($editor.ExitCode) { throw "Editor exited $($editor.ExitCode)" }
                 if (!$launcher.WaitForExit(5000)) { throw 'GUI launcher did not exit after editor close' }
-                if ($launcher.ExitCode) { throw "GUI launcher exited $($launcher.ExitCode)" }
-                Write-Host 'Editor opened the project and closed normally'
+                if ($Reference -and $PythonVersion -eq '3.12.0' -and $launcher.ExitCode -eq -1073741819 -and
+                    (!$editor.ExitCode -or $editor.ExitCode -eq -1073741819)) {
+                    Write-Warning 'SourceForge GUI launcher reported an access violation after closing the project'
+                    $script:exitErrors += 'GUI shutdown'
+                } elseif ($editor.ExitCode -or $launcher.ExitCode) {
+                    throw "GUI failed (editor $($editor.ExitCode), launcher $($launcher.ExitCode))"
+                } else {
+                    Write-Host 'Editor opened the project and closed normally'
+                }
                 return
             }
             if ($launcher.HasExited -and $launcher.ExitCode) { throw "Launcher exited $($launcher.ExitCode)" }
