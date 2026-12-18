@@ -23,11 +23,16 @@ function Invoke-Bundled([string]$File, [string[]]$Arguments, [switch]$Window) {
     }
     $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
     $start.Environment['WXGLADE_CONFIG_PATH'] = $work
+    Write-Host "Running $File $($Arguments[0])"
     $proc = [Diagnostics.Process]::Start($start)
     if ($Window) { return $proc }
     $output = $proc.StandardOutput.ReadToEndAsync()
     if (!$proc.WaitForExit(60000)) { $proc.Kill($true); throw "Timed out running $File $Arguments" }
-    if ($proc.ExitCode) { throw "$File $Arguments exited $($proc.ExitCode): $($output.Result)" }
+    if ($proc.ExitCode -eq -1073741819 -and $PythonVersion -eq '3.12.0' -and $File -eq $cli) {
+        # Collect the remaining diagnostics, then fail the run.
+        Write-Warning "SourceForge launcher access violation for $Arguments. Output: $($output.Result)"
+        $script:exitErrors += 1
+    } elseif ($proc.ExitCode) { throw "$File $Arguments exited $($proc.ExitCode): $($output.Result)" }
     return $output.Result
 }
 
@@ -48,24 +53,33 @@ function Test-Editor {
                 if (!$editor.Responding -or !$editor.CloseMainWindow() -or !$editor.WaitForExit(15000)) {
                     throw 'wxGlade did not respond to a normal close request'
                 }
-                if ($editor.ExitCode) { throw "Editor exited $($editor.ExitCode)" }
+                if ($editor.ExitCode) {
+                    Write-Warning "Editor exited $($editor.ExitCode)"
+                    $script:exitErrors += 1
+                }
                 return
             }
             if ($launcher.HasExited -and $launcher.ExitCode) { throw "Launcher exited $($launcher.ExitCode)" }
         } while ($timer.Elapsed.TotalSeconds -lt 60)
         throw 'No wxGlade main window showing help-gui.wxg'
+    } catch {
+        Get-Process -Name wxgladew,pythonw,python -ErrorAction SilentlyContinue |
+            Select-Object Path,Id,MainWindowTitle | Format-List | Out-Host
+        Get-ChildItem $work -Filter '*.log*' | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+        throw
     } finally {
         if (!$launcher.WaitForExit(3000)) { $launcher.Kill($true) }
         if ($editor -and !$editor.HasExited) { $editor.Kill($true) }
     }
 }
 
+$script:exitErrors = 0
 Write-Host "Testing $AppDir (installed=$Installed, Python $PythonVersion)"
 $pins = @'
-import platform, struct, sys, wx, win32api
+import platform, struct, sys, win32api
 from importlib.metadata import version
 assert platform.python_version() == sys.argv[1] and struct.calcsize("P") == 8, sys.version
-assert wx.VERSION[:3] == (4, 2, 1), wx.VERSION
+assert version("wxPython") == "4.2.1", version("wxPython")
 assert version("pywin32") == "306", version("pywin32")
 '@
 Invoke-Bundled $python @('-c', $pins, $PythonVersion)
@@ -75,7 +89,6 @@ if ($reported -notmatch "^wxGlade version $([regex]::Escape($Version))(\s|$)") {
 $null = New-Item -ItemType Directory -Path $work
 try {
     Copy-Item -LiteralPath $Fixture -Destination $project
-    Test-Editor
     foreach ($lang in @{perl='pl'; python='py'; 'C++'='cpp'}.GetEnumerator()) {
         $out = Join-Path $work "help.$($lang.Value)"
         Invoke-Bundled $cli @('-g', $lang.Key, '-o', $out, $project)
@@ -96,6 +109,8 @@ try {
     if (!$result.Contains($manual) -or !$result.Contains('Updated Help') -or $result.Contains('Windows Help')) {
         throw 'Perl Keep user code regeneration failed'
     }
+    Test-Editor
+    if ($script:exitErrors) { throw "Detected $script:exitErrors abnormal process exits" }
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force
 }

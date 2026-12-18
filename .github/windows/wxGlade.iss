@@ -35,7 +35,7 @@ SetupIconFile={#PayloadDir}\{#AppIcon}
 #endif
 UninstallDisplayIcon={app}\{#AppIcon}
 WizardStyle=modern
-Compression=lzma2
+Compression=lzma2/fast
 SolidCompression=yes
 RestartApplications=no
 
