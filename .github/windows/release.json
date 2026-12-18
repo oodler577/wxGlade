@@ -1,0 +1,10 @@
+{
+  "version": "1.1.1",
+  "commit": "e140cbd9e12b3c293cb8cc8bc4e296c68d725918",
+  "sourceforge_sha256": "9084df130fa70f2cd7747eaf3fe71c2d5fe8c2424d6fb44f4984bfa35cd91814",
+  "python": "3.10.11",
+  "python_sha256": "608619f8619075629c9c69f361352a0da6ed7e62f83a0e19c63e0ea32eb7629d",
+  "upstream_python": "3.12.0",
+  "fixture": "https://raw.githubusercontent.com/The-Perl-Cottage-Guild/wxPerl-wxGlade-Templates/54ba75f4c1549fe87458ca47905bf243aa166fa1/help-gui/help-gui.wxg",
+  "fixture_sha256": "a5ed02d71c222c602eb17b95bc039c70ca952570ea0d38e1774d1a7f2d3fe625"
+}

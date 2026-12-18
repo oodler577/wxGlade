@@ -1,0 +1,38 @@
+name: Check upstream wxGlade
+on:
+  push:
+    branches: [windows-installer]
+    paths: [.github/workflows/check-upstream.yml, .github/windows/release.json]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 13 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the stable release and immutable source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest=.github/windows/release.json
+          tag=v$(jq -r .version "$manifest")
+          commit=$(jq -r .commit "$manifest")
+          upstream=repos/wxGlade/wxGlade
+          latest=$(gh api "$upstream/releases/latest" --jq .tag_name)
+          echo "Latest release: $latest. Packaged: $tag ($commit)." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$(gh api "$upstream/commits/$tag" --jq .sha)" != "$commit" ]]; then
+            echo "::error::Upstream tag no longer points to the reviewed source."
+            exit 1
+          fi
+          if [[ "$latest" != "$tag" ]]; then
+            echo "::error::Review $latest, refresh the Windows packaging pins and run both build tests."
+            exit 1
+          fi
