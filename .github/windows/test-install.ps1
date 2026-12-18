@@ -17,7 +17,7 @@ $installer = Join-Path $PWD "$prefix$suffix-setup.exe"
 $installDir = Join-Path $env:LOCALAPPDATA "Programs\$name"
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$name.lnk"
-$smoke = @{ Fixture = "$Work\help-gui.wxg"; PythonVersion = $runtime; Version = $info.version }
+$smoke = @{ Fixture = "$Work\help-gui.wxg"; PythonVersion = $runtime; Version = $info.version; Reference = ($Variant -eq 'upstream') }
 $quiet = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
 function Run-Setup($file, $options) {
     $process = Start-Process -FilePath $file -ArgumentList $options -Wait -PassThru
@@ -43,7 +43,7 @@ if ($Variant -eq 'compat') {
     $null = New-Item -ItemType Directory -Path $portable
     Copy-Item -LiteralPath "$Work\wxGlade" -Destination "$portable\wxGlade" -Recurse
 }
-& "$PSScriptRoot\smoke.ps1" -AppDir "$portable\wxGlade" @smoke
+$before = & "$PSScriptRoot\smoke.ps1" -AppDir "$portable\wxGlade" @smoke
 
 Write-Host 'Checking default install and optional desktop shortcut on reinstall'
 Run-Setup $installer $quiet
@@ -64,7 +64,7 @@ for f in src.rglob('*'):
         raise RuntimeError(f'Installer changed {f}')
 '@ | python - "$Work\wxGlade" $installDir
 if ($LASTEXITCODE) { throw 'Installed payload comparison failed' }
-& "$PSScriptRoot\smoke.ps1" -AppDir $installDir -Installed @smoke
+$after = & "$PSScriptRoot\smoke.ps1" -AppDir $installDir -Installed @smoke
 Write-Host 'Checking uninstall and project preservation'
 Run-Setup "$installDir\unins000.exe" $quiet
 foreach ($path in $menu,$desktop,"$installDir\wxglade.exe","$installDir\wxgladew.exe","$installDir\python\python.exe") {
@@ -72,4 +72,11 @@ foreach ($path in $menu,$desktop,"$installDir\wxglade.exe","$installDir\wxgladew
 }
 if ((Get-FileHash "$installDir\user-project.wxg").Hash -ne (Get-FileHash $smoke.Fixture).Hash) {
     throw 'User project was not preserved'
+}
+
+if (($before -join ',') -ne ($after -join ',')) { throw 'Installer changed CLI exit behavior' }
+if ($before) {
+    $message = "SourceForge reference only. CLI access violations (0xC0000005) before and after install: $($before -join ', ')."
+    Write-Host "::warning::$message"
+    $message >> $env:GITHUB_STEP_SUMMARY
 }

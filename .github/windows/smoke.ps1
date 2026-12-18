@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Fixture,
     [Parameter(Mandatory)][string]$PythonVersion,
     [Parameter(Mandatory)][string]$Version,
+    [switch]$Reference,
     [switch]$Installed
 )
 $ErrorActionPreference = 'Stop'
@@ -28,10 +29,10 @@ function Invoke-Bundled([string]$File, [string[]]$Arguments, [switch]$Window) {
     if ($Window) { return $proc }
     $output = $proc.StandardOutput.ReadToEndAsync()
     if (!$proc.WaitForExit(60000)) { $proc.Kill($true); throw "Timed out running $File $Arguments" }
-    if ($proc.ExitCode -eq -1073741819 -and $PythonVersion -eq '3.12.0' -and $File -eq $cli) {
-        # Collect the remaining diagnostics, then fail the run.
+    if ($Reference -and $proc.ExitCode -eq -1073741819 -and $PythonVersion -eq '3.12.0' -and $File -eq $cli) {
+        # Track the original ZIP's known CLI failure separately from installer regressions.
         Write-Warning "SourceForge launcher access violation for $Arguments. Output: $($output.Result)"
-        $script:exitErrors += 1
+        $script:exitErrors += "$($Arguments[0]) $($Arguments[1])"
     } elseif ($proc.ExitCode) { throw "$File $Arguments exited $($proc.ExitCode): $($output.Result)" }
     return $output.Result
 }
@@ -53,10 +54,10 @@ function Test-Editor {
                 if (!$editor.Responding -or !$editor.CloseMainWindow() -or !$editor.WaitForExit(15000)) {
                     throw 'wxGlade did not respond to a normal close request'
                 }
-                if ($editor.ExitCode) {
-                    Write-Warning "Editor exited $($editor.ExitCode)"
-                    $script:exitErrors += 1
-                }
+                if ($editor.ExitCode) { throw "Editor exited $($editor.ExitCode)" }
+                if (!$launcher.WaitForExit(5000)) { throw 'GUI launcher did not exit after editor close' }
+                if ($launcher.ExitCode) { throw "GUI launcher exited $($launcher.ExitCode)" }
+                Write-Host 'Editor opened the project and closed normally'
                 return
             }
             if ($launcher.HasExited -and $launcher.ExitCode) { throw "Launcher exited $($launcher.ExitCode)" }
@@ -73,7 +74,7 @@ function Test-Editor {
     }
 }
 
-$script:exitErrors = 0
+$script:exitErrors = @()
 Write-Host "Testing $AppDir (installed=$Installed, Python $PythonVersion)"
 $pins = @'
 import platform, struct, sys, win32api
@@ -82,7 +83,7 @@ assert platform.python_version() == sys.argv[1] and struct.calcsize("P") == 8, s
 assert version("wxPython") == "4.2.1", version("wxPython")
 assert version("pywin32") == "306", version("pywin32")
 '@
-Invoke-Bundled $python @('-c', $pins, $PythonVersion)
+$null = Invoke-Bundled $python @('-c', $pins, $PythonVersion)
 $reported = Invoke-Bundled $cli @('--version')
 if ($reported -notmatch "^wxGlade version $([regex]::Escape($Version))(\s|$)") { throw "Unexpected version: $reported" }
 
@@ -91,11 +92,11 @@ try {
     Copy-Item -LiteralPath $Fixture -Destination $project
     foreach ($lang in @{perl='pl'; python='py'; 'C++'='cpp'}.GetEnumerator()) {
         $out = Join-Path $work "help.$($lang.Value)"
-        Invoke-Bundled $cli @('-g', $lang.Key, '-o', $out, $project)
+        $null = Invoke-Bundled $cli @('-g', $lang.Key, '-o', $out, $project)
         if ((Get-Content -Raw $out) -notmatch 'Win98HelpFrame') { throw "Missing frame in $out" }
     }
     if ((Get-Content -Raw "$work\help.h") -notmatch 'class Win98HelpFrame') { throw 'Invalid C++ header' }
-    Invoke-Bundled $python @('-m', 'py_compile', "$work\help.py")
+    $null = Invoke-Bundled $python @('-m', 'py_compile', "$work\help.py")
 
     # Regeneration must both update the generated block and preserve a hand-written method.
     $perl = "$work\help.pl"
@@ -104,13 +105,13 @@ try {
     if (!$source.Contains('# begin wxGlade: Win98HelpFrame::new')) { throw 'Missing wxGlade markers' }
     $source.Replace('sub new {', "$manual`nsub new {") | Set-Content -NoNewline $perl
     (Get-Content -Raw $project).Replace('Windows Help', 'Updated Help') | Set-Content -NoNewline $project
-    Invoke-Bundled $cli @('-g', 'perl', '-o', $perl, $project)
+    $null = Invoke-Bundled $cli @('-g', 'perl', '-o', $perl, $project)
     $result = Get-Content -Raw $perl
     if (!$result.Contains($manual) -or !$result.Contains('Updated Help') -or $result.Contains('Windows Help')) {
         throw 'Perl Keep user code regeneration failed'
     }
     Test-Editor
-    if ($script:exitErrors) { throw "Detected $script:exitErrors abnormal process exits" }
+    if ($Reference) { return ($script:exitErrors | Sort-Object) }
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force
 }
